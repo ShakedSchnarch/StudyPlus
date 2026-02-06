@@ -1,0 +1,188 @@
+{
+
+  "micro": {
+    "name": "מיקרו כלכלה ג׳",
+    "color": "#6366f1",
+    "topics": [
+      { "id": "foundations",          "week": 1,  "name": "יסודות תורת המשחקים",       "sub": ["משחקים סימולטניים","אסטרטגיות שלטות ונשלטות","מחיקה סדרתית של אסטרטגיות נשלטות","שליטה חלשה"] },
+      { "id": "nash",                 "week": 2,  "name": "שיווי משקל נאש",             "sub": ["אסטרטגיות טהורות","אסטרטגיות מעורבות","פונקציית תגובה מיטבית","משחקי ניחוש","דילמת האסיר"] },
+      { "id": "oligopoly",            "week": 3,  "name": "תחרות אוליגופוליסטית",       "sub": ["מודל קורנו","מודל ברטרנד","מודל סטאקלברג","מיזוג פירמות"] },
+      { "id": "dynamic_games",        "week": 4,  "name": "משחקים דינמיים",              "sub": ["אינדוקציה לאחור","שיווי משקל פרפקטי לתתי-משחקים","הרתעת כניסה","איומים אמינים"] },
+      { "id": "product_diff",         "week": 5,  "name": "בידול מוצרים",                "sub": ["מודל הוטלינג (בידול אופקי)","מודל סאלופ (מודל המעגל)","בידול אנכי"] },
+      { "id": "corporate_finance",    "week": 6,  "name": "מימון חברות",                 "sub": ["מודל המנהל והסוכן","חוזי תמריצים","חלוקת סיכונים אופטימלית"] },
+      { "id": "monopoly",             "week": 7,  "name": "מונופול",                     "sub": ["תעריף שני חלקים","חבילות מוצרים","סינון ומניעת התחזות"] },
+      { "id": "second_degree_pd",     "week": 8,  "name": "אפליית מחירים מסדר שני", "sub": ["חבילות"] },
+      { "id": "auctions",             "week": 9,  "name": "מכרזים",                      "sub": ["מכרז מחיר ראשון","מכרז מחיר שני","שקילות פדיון","מכרז אופטימלי"] },
+      { "id": "adverse_selection",    "week": 10, "name": "ברירה שלילית",               "sub": ["ברירה שלילית","מודל הלימונים","סינון תחרותי","סובסידיות ורגולציה"] }
+    ]
+  }
+,
+
+  "iml": {
+    "name": "מבוא ללמידה חישובית",
+    "color": "#10b981",
+    "topics": [
+      {
+        "id": "statistical_foundations",
+        "week": 1,
+        "name": "יסודות ושערוך סטטיסטי",
+        "sub": [
+          "שערוך נראות מירבית (MLE)",
+          "שערוך בייסיאני (MAP)",
+          "מסווג בייס האופטימלי (Bayes Optimal)",
+          "פירוק Bias-Variance",
+          "חסמי ריכוז (Hoeffding, Markov, Chebyshev)"
+        ]
+      },
+      {
+        "id": "pac_theory",
+        "week": 2,
+        "name": "תיאוריית למידה (PAC)",
+        "sub": [
+          "למידת PAC (ממומש ולא ממומש)",
+          "אלגוריתם ERM",
+          "חסמים למקרה הסופי",
+          "שגיאת הכללה (Generalization Error)",
+          "No Free Lunch Theorem"
+        ]
+      },
+      {
+        "id": "vc_dimension",
+        "week": 3,
+        "name": "ממד VC ומחלקות אינסופיות",
+        "sub": [
+          "ניפוץ (Shattering)",
+          "חישוב ממד VC",
+          "המשפט היסודי של ה-PAC",
+          "פונקציית הצמיחה והלמה של סאוור",
+          "ממד VC של היפר-מישורים"
+        ]
+      },
+      {
+        "id": "model_selection",
+        "week": 4,
+        "name": "בחירת מודל ורגולריזציה",
+        "sub": [
+          "מזעור סיכון מבני (SRM)",
+          "Validation ו-Cross Validation",
+          "רגולריזציה (L1/L2, Ridge/Lasso)",
+          "חוק אוקאם"
+        ]
+      },
+      {
+        "id": "optimization",
+        "week": 5,
+        "name": "אופטימיזציה קמורה ופונקציות Loss",
+        "sub": [
+          "פונקציות וקבוצות קמורות",
+          "Gradient Descent (GD/SGD)",
+          "קצב למידה (Learning Rate)",
+          "Surrogate Loss (Hinge, Logistic, Squared)"
+        ]
+      },
+      {
+        "id": "svm",
+        "week": 6,
+        "name": "Support Vector Machines (SVM)",
+        "sub": [
+          "המרווח (Margin) הגיאומטרי",
+          "Hard vs Soft SVM",
+          "הבעיה הדואלית ותנאי KKT",
+          "וקטורים תומכים",
+          "Hinge Loss ב-SVM"
+        ]
+      },
+      {
+        "id": "kernels",
+        "week": 7,
+        "name": "שיטות גרעין (Kernels)",
+        "sub": [
+          "טריק הגרעין (Kernel Trick)",
+          "סוגי גרעינים (RBF, Polynomial)",
+          "מטריצת גראם (Gram Matrix)",
+          "משפט מרסר והצגת פונקציות"
+        ]
+      },
+      {
+        "id": "trees_forests",
+        "week": 8,
+        "name": "עצי החלטה ויערות אקראיים",
+        "sub": [
+          "אלגוריתם ID3",
+          "מדדי אנטרופיה ו-Gini",
+          "רווח אינפורמציה (Information Gain)",
+          "גיזום (Pruning)",
+          "Random Forests"
+        ]
+      },
+      {
+        "id": "boosting",
+        "week": 9,
+        "name": "Boosting ו-Ensemble",
+        "sub": [
+          "אלגוריתם AdaBoost",
+          "לומדים חלשים (Weak Learners)",
+          "עדכון משקולות (Alpha)",
+          "חסמי שגיאה ב-Boosting",
+          "Bagging"
+        ]
+      },
+      {
+        "id": "regression_multiclass",
+        "week": 10,
+        "name": "רגרסיה וסיווג רב-מחלקתי",
+        "sub": [
+          "רגרסיה ליניארית ופתרון סגור",
+          "רגרסיה לוגיסטית",
+          "One-vs-All ו-All-vs-All",
+          "Multiclass SVM"
+        ]
+      },
+      {
+        "id": "neural_networks",
+        "week": 11,
+        "name": "רשתות נוירונים",
+        "sub": [
+          "פרספטרון רב-שכבתי (MLP)",
+          "פונקציות אקטיבציה (ReLU, Sigmoid)",
+          "אלגוריתם Backpropagation",
+          "יכולת ייצוג (Universal Approximation)"
+        ]
+      },
+      {
+        "id": "online_learning",
+        "week": 12,
+        "name": "למידה מקוונת (Online Learning)",
+        "sub": [
+          "אלגוריתם הפרספטרון וחסם הטעויות",
+          "אלגוריתם Halving",
+          "מודל החרטה (Regret Minimization)",
+          "אלגוריתם Weighted Majority"
+        ]
+      },
+      {
+        "id": "dim_reduction",
+        "week": 13,
+        "name": "הורדת מימד (PCA)",
+        "sub": [
+          "אלגוריתם PCA",
+          "וקטורים וערכים עצמיים (SVD)",
+          "שגיאת שחזור ומקסום שונות",
+          "הקרנה לתתי-מרחבים"
+        ]
+      },
+      {
+        "id": "clustering_em",
+        "week": 14,
+        "name": "אשכול ומודלים גנרטיביים (EM)",
+        "sub": [
+          "K-means ו-Kernel K-means",
+          "אלגוריתם EM",
+          "Gaussian Mixture Models (GMM)",
+          "Linkage-based Clustering",
+          "Naive Bayes"
+        ]
+      }
+    ]
+  }
+}
