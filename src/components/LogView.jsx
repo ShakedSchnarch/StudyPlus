@@ -12,6 +12,9 @@ const LogView = ({
   addQuestionRow,
   addNewQuestionRow,
   handleAddTest,
+  fillMissingTotals,
+  clearCurrentDraft,
+  draftSavedAt,
   courseTopics,
   topicLabel,
   tests,
@@ -28,6 +31,20 @@ const LogView = ({
   deleteTest,
   moveTest,
 }) => {
+  const completedQuestions = newTest.questions.filter(
+    (q) => q.question && q.score !== "" && q.total !== "",
+  ).length;
+  const completionRate = newTest.questions.length
+    ? Math.round((completedQuestions / newTest.questions.length) * 100)
+    : 0;
+  const draftSavedLabel = draftSavedAt
+    ? new Intl.DateTimeFormat("he-IL", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }).format(new Date(draftSavedAt))
+    : null;
+
   return (
     <div className="space-y-6">
       <div className="bg-white soft-card rounded-3xl border border-slate-200 overflow-hidden">
@@ -50,6 +67,30 @@ const LogView = ({
 
         {isAdding && (
           <div className="p-8 border-t bg-slate-50/50 space-y-6">
+            <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-black text-indigo-900">
+                    טיוטה נשמרת אוטומטית בזמן הקלדה
+                  </div>
+                  <div className="text-xs text-indigo-700">
+                    {draftSavedLabel
+                      ? `עודכן לאחרונה ב-${draftSavedLabel}`
+                      : "התחל/י למלא סעיפים והמערכת תשמור אוטומטית"}
+                  </div>
+                </div>
+                <div className="text-sm font-bold text-indigo-900">
+                  {completedQuestions}/{newTest.questions.length} סעיפים מלאים
+                </div>
+              </div>
+              <div className="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-indigo-500 transition-all"
+                  style={{ width: `${completionRate}%` }}
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
@@ -167,15 +208,12 @@ const LogView = ({
                       </label>
                       <select
                         value={q.topic}
-                        onChange={(e) => {
-                          const t = courseTopics.find(
-                            (x) => x.id === e.target.value,
-                          );
+                        onChange={(e) =>
                           updateQuestion(q.id, {
                             topic: e.target.value,
                             subTopic: "",
-                          });
-                        }}
+                          })
+                        }
                         className="w-full p-2.5 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-200 outline-none"
                       >
                         {courseTopics.map((t) => (
@@ -214,6 +252,7 @@ const LogView = ({
                       <div className="flex gap-2">
                         <input
                           type="number"
+                          min="0"
                           value={q.score}
                           onChange={(e) =>
                             updateQuestion(q.id, { score: e.target.value })
@@ -223,6 +262,7 @@ const LogView = ({
                         />
                         <input
                           type="number"
+                          min="1"
                           value={q.total}
                           onChange={(e) =>
                             updateQuestion(q.id, { total: e.target.value })
@@ -273,6 +313,19 @@ const LogView = ({
                       />
                       <span className="font-bold text-slate-600">קשה</span>
                     </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={q.isReview || false}
+                        onChange={(e) =>
+                          updateQuestion(q.id, {
+                            isReview: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 rounded-md border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span className="font-bold text-slate-600">לחזור</span>
+                    </label>
                   </div>
                 </div>
               ))}
@@ -292,11 +345,31 @@ const LogView = ({
                 <Plus className="w-4 h-4" /> שאלה חדשה
               </button>
               <button
+                onClick={() => fillMissingTotals(5)}
+                className="px-4 py-2 bg-amber-50 text-amber-700 rounded-xl text-sm font-bold border border-amber-200 hover:bg-amber-100"
+              >
+                מלא חסרים ל‑5 נק׳
+              </button>
+              <button
+                onClick={clearCurrentDraft}
+                className="px-4 py-2 bg-rose-50 text-rose-700 rounded-xl text-sm font-bold border border-rose-200 hover:bg-rose-100"
+              >
+                נקה טיוטה
+              </button>
+              <button
                 onClick={handleAddTest}
-                className="px-5 py-2 bg-indigo-600 text-white font-black rounded-2xl hover:bg-indigo-700 transition-all flex items-center gap-2 shadow-lg shadow-indigo-100 soft-card"
+                disabled={completedQuestions === 0}
+                className={`px-5 py-2 text-white font-black rounded-2xl transition-all flex items-center gap-2 shadow-lg shadow-indigo-100 soft-card ${
+                  completedQuestions === 0
+                    ? "bg-indigo-300 cursor-not-allowed"
+                    : "bg-indigo-600 hover:bg-indigo-700"
+                }`}
               >
                 <Save className="w-4 h-4" /> שמור מבחן שלם
               </button>
+              <div className="text-xs text-slate-500 mr-auto">
+                ניתן לרענן עמוד בכל שלב, הטופס נשמר אוטומטית
+              </div>
             </div>
           </div>
         )}
@@ -447,6 +520,7 @@ const LogView = ({
                           <th className="p-2">ציון</th>
                           <th className="p-2">חשובה</th>
                           <th className="p-2">קשה</th>
+                          <th className="p-2">לחזור</th>
                           <th className="p-2">הערה</th>
                         </tr>
                       </thead>
@@ -454,7 +528,13 @@ const LogView = ({
                         {data?.questions.map((q, i) => (
                           <tr
                             key={q.id}
-                            className={i % 2 === 0 ? "bg-white" : "bg-slate-50"}
+                            className={
+                              q.isReview
+                                ? "bg-rose-50"
+                                : i % 2 === 0
+                                  ? "bg-white"
+                                  : "bg-slate-50"
+                            }
                           >
                             <td className="p-2 font-bold text-indigo-600">
                               {q.question}
@@ -512,6 +592,7 @@ const LogView = ({
                                 <div className="flex gap-1">
                                   <input
                                     type="number"
+                                    min="0"
                                     value={q.score}
                                     onChange={(e) =>
                                       updateEditQuestion(q.id, {
@@ -522,6 +603,7 @@ const LogView = ({
                                   />
                                   <input
                                     type="number"
+                                    min="1"
                                     value={q.total}
                                     onChange={(e) =>
                                       updateEditQuestion(q.id, {
@@ -567,7 +649,7 @@ const LogView = ({
                               {isEditing ? (
                                 <input
                                   type="checkbox"
-                                  checked={q.isDifficult}
+                                  checked={q.isDifficult || false}
                                   onChange={(e) =>
                                     updateEditQuestion(q.id, {
                                       isDifficult: e.target.checked,
@@ -576,6 +658,23 @@ const LogView = ({
                                 />
                               ) : q.isDifficult ? (
                                 "✔"
+                              ) : (
+                                ""
+                              )}
+                            </td>
+                            <td className="p-2 text-center">
+                              {isEditing ? (
+                                <input
+                                  type="checkbox"
+                                  checked={q.isReview || false}
+                                  onChange={(e) =>
+                                    updateEditQuestion(q.id, {
+                                      isReview: e.target.checked,
+                                    })
+                                  }
+                                />
+                              ) : q.isReview ? (
+                                "↺"
                               ) : (
                                 ""
                               )}

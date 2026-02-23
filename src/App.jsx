@@ -1,18 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import * as XLSX from "xlsx";
 import {
-  Plus,
-  Save,
-  Trash2,
-  TrendingUp,
-  Download,
-  UploadCloud,
   History,
   LayoutDashboard,
   Database,
-  ClipboardList,
-  Star,
-  Flame,
   BookOpen,
 } from "lucide-react";
 
@@ -23,10 +14,8 @@ import {
   saveDirHandle,
   loadDirHandle,
   verifyDirPermission,
-  LETTERS,
 } from "./utils/helpers";
 
-import StatCard from "./components/StatCard";
 import CourseForm from "./components/CourseForm";
 import DashboardView from "./components/DashboardView";
 import NotesView from "./components/NotesView";
@@ -34,6 +23,115 @@ import PlannerView from "./components/PlannerView";
 import LogView from "./components/LogView";
 
 const STORAGE_KEY = "studypulse_data_v1";
+const DRAFT_KEY_PREFIX = "studypulse_exam_draft_v1";
+const IS_ADDING_KEY = "studypulse_is_adding";
+const ALGO_COURSE_ID = "algo";
+
+const SESSION_ORDER = { א: 1, ב: 2, ג: 3, מיוחד: 4 };
+const SEMESTER_ORDER = { א: 1, ב: 2, קיץ: 3 };
+
+const currentYear = () => String(new Date().getFullYear());
+const draftKey = (courseId) => `${DRAFT_KEY_PREFIX}_${courseId}`;
+
+const defaultQuestionsForCourse = (courseId, topics) => {
+  if (courseId === ALGO_COURSE_ID) {
+    return Array.from({ length: 5 }, (_, idx) => {
+      const questionNum = String(idx + 1);
+      return {
+        ...blankQuestion(topics),
+        id: uuid(),
+        num: questionNum,
+        letter: "א",
+        question: `${questionNum}א`,
+        total: 20,
+        score: "",
+      };
+    });
+  }
+  return [blankQuestion(topics)];
+};
+
+const defaultTestDraft = (courseId, topics, base = {}) => ({
+  year: base.year || currentYear(),
+  semester: base.semester || "א",
+  session: base.session || "א",
+  courseId,
+  questions: defaultQuestionsForCourse(courseId, topics),
+});
+
+const normalizeQuestions = (questions, topics, courseId) => {
+  const defaultQuestion = {
+    ...blankQuestion(topics),
+    ...(courseId === ALGO_COURSE_ID ? { total: 20 } : {}),
+  };
+  if (!Array.isArray(questions) || questions.length === 0)
+    return defaultQuestionsForCourse(courseId, topics);
+  return questions.map((q, idx) => ({
+    ...defaultQuestion,
+    ...q,
+    id: q?.id || uuid(),
+    num: q?.num || "1",
+    letter: q?.letter || "א",
+    question: q?.question || `${q?.num || idx + 1}${q?.letter || "א"}`,
+  }));
+};
+
+const loadCourseDraft = (courseId, topics) => {
+  const raw = localStorage.getItem(draftKey(courseId));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      ...defaultTestDraft(courseId, topics, parsed),
+      courseId,
+      questions: normalizeQuestions(parsed.questions, topics, courseId),
+    };
+  } catch (e) {
+    console.error("Failed to parse exam draft", e);
+    return null;
+  }
+};
+
+const mergeTopicLists = (baseTopics = [], storedTopics = []) => {
+  if (!Array.isArray(storedTopics) || storedTopics.length === 0) return baseTopics;
+  const storedById = new Map(storedTopics.map((t) => [t.id, t]));
+  const merged = baseTopics.map((baseTopic) => {
+    const storedTopic = storedById.get(baseTopic.id);
+    if (!storedTopic) return baseTopic;
+    return {
+      ...baseTopic,
+      ...storedTopic,
+      sub:
+        Array.isArray(storedTopic.sub) && storedTopic.sub.length
+          ? storedTopic.sub
+          : baseTopic.sub || [],
+    };
+  });
+  storedTopics.forEach((topic) => {
+    if (!baseTopics.find((baseTopic) => baseTopic.id === topic.id))
+      merged.push(topic);
+  });
+  return merged;
+};
+
+const mergeCoursesConfig = (bundledCourses = {}, storedCourses = {}) => {
+  const merged = { ...bundledCourses };
+  Object.entries(storedCourses || {}).forEach(([id, storedCourse]) => {
+    if (!merged[id]) {
+      merged[id] = storedCourse;
+      return;
+    }
+    const isAlgorithmsCourse = id === "algo";
+    merged[id] = {
+      ...merged[id],
+      ...storedCourse,
+      topics: isAlgorithmsCourse
+        ? merged[id].topics
+        : mergeTopicLists(merged[id].topics || [], storedCourse.topics || []),
+    };
+  });
+  return merged;
+};
 
 const App = () => {
   const [courses, setCourses] = useState(null);
@@ -41,8 +139,12 @@ const App = () => {
     () => localStorage.getItem("studypulse_current_course") || "micro",
   );
   const [tests, setTests] = useState([]);
-  const [activeTab, setActiveTab] = useState("dashboard");
-  const [isAdding, setIsAdding] = useState(false);
+  const [activeTab, setActiveTab] = useState(
+    () => localStorage.getItem("studypulse_active_tab") || "dashboard",
+  );
+  const [isAdding, setIsAdding] = useState(
+    () => localStorage.getItem(IS_ADDING_KEY) === "1",
+  );
 
   const currentCourse =
     courses && Object.keys(courses).length
@@ -50,13 +152,10 @@ const App = () => {
       : null;
   const courseTopics = currentCourse?.topics || [];
 
-  const [newTest, setNewTest] = useState({
-    year: "2025",
-    semester: "א",
-    session: "א",
-    courseId: currentCourseId,
-    questions: [blankQuestion(courseTopics)],
-  });
+  const [newTest, setNewTest] = useState(() =>
+    defaultTestDraft(currentCourseId, []),
+  );
+  const [draftSavedAt, setDraftSavedAt] = useState(null);
 
   const fileInputRef = useRef(null);
   const [editingTestId, setEditingTestId] = useState(null);
@@ -102,34 +201,48 @@ const App = () => {
   }, [courses, currentCourseId]);
 
   useEffect(() => {
+    localStorage.setItem(IS_ADDING_KEY, isAdding ? "1" : "0");
+  }, [isAdding]);
+
+  useEffect(() => {
+    localStorage.setItem("studypulse_active_tab", activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
     if (!courses) return;
     localStorage.setItem("studypulse_current_course", currentCourseId);
-    // reset new test template when switching course
-    setNewTest((prev) => ({
-      ...prev,
-      courseId: currentCourseId,
-      questions: [blankQuestion(courses[currentCourseId]?.topics || [])],
-    }));
-  }, [currentCourseId]);
+    const topics = courses[currentCourseId]?.topics || [];
+    const savedDraft = loadCourseDraft(currentCourseId, topics);
+    setNewTest(savedDraft || defaultTestDraft(currentCourseId, topics));
+    setDraftSavedAt(savedDraft?.updatedAt || null);
+    if (savedDraft?.questions?.length) setIsAdding(true);
+  }, [courses, currentCourseId]);
 
   // Load courses from localStorage or assets file
   useEffect(() => {
-    const stored = localStorage.getItem("studypulse_courses_config");
-    if (stored) {
+    (async () => {
       try {
-        setCourses(JSON.parse(stored));
-        return;
+        const bundledResponse = await fetch("/assets/courses.json", {
+          cache: "no-cache",
+        });
+        const bundledCourses = bundledResponse.ok
+          ? await bundledResponse.json()
+          : {};
+        let storedCourses = {};
+        const stored = localStorage.getItem("studypulse_courses_config");
+        if (stored) {
+          try {
+            storedCourses = JSON.parse(stored);
+          } catch (e) {
+            console.error("Failed to parse stored courses", e);
+          }
+        }
+        setCourses(mergeCoursesConfig(bundledCourses, storedCourses));
       } catch (e) {
-        console.error(e);
-      }
-    }
-    fetch("/assets/courses.json")
-      .then((r) => r.json())
-      .then((data) => setCourses(data))
-      .catch((e) => {
         console.error("Failed to load courses.json", e);
         setCourses({});
-      });
+      }
+    })();
   }, []);
 
   // Load data (depends on courses ready)
@@ -220,6 +333,19 @@ const App = () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tests));
   }, [tests]);
 
+  useEffect(() => {
+    if (!courses || !currentCourseId || !newTest) return;
+    const topics = courses[currentCourseId]?.topics || [];
+    const payload = {
+      ...newTest,
+      courseId: currentCourseId,
+      questions: normalizeQuestions(newTest.questions, topics, currentCourseId),
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem(draftKey(currentCourseId), JSON.stringify(payload));
+    setDraftSavedAt(payload.updatedAt);
+  }, [courses, currentCourseId, newTest]);
+
   const filteredTests = useMemo(
     () => tests.filter((t) => t.courseId === currentCourseId),
     [tests, currentCourseId],
@@ -239,73 +365,200 @@ const App = () => {
   }, [filteredTests]);
 
   const metrics = useMemo(() => {
-    if (allQuestions.length === 0) {
+    const topics = currentCourse?.topics || [];
+    const emptyTopicData = topics.map((topic) => ({
+      id: topic.id,
+      name: `שבוע ${topic.week}: ${topic.name}`,
+      shortName: topic.name,
+      week: topic.week,
+      score: 0,
+      count: 0,
+    }));
+    const emptyBuckets = [
+      { range: "0-59", count: 0 },
+      { range: "60-69", count: 0 },
+      { range: "70-79", count: 0 },
+      { range: "80-89", count: 0 },
+      { range: "90-100", count: 0 },
+    ];
+    const emptyMetrics = {
+      avgScore: 0,
+      topicData: emptyTopicData,
+      examTrend: [],
+      totalTests: filteredTests.length,
+      totalQuestions: 0,
+      importantCount: 0,
+      difficultCount: 0,
+      scoreBuckets: emptyBuckets,
+      passRate: 0,
+      topicCoverage: 0,
+      scoreDelta: null,
+      strongestTopic: null,
+      weakestTopic: null,
+      weakSubTopics: [],
+    };
+    if (allQuestions.length === 0) return emptyMetrics;
+
+    const normalizedQuestions = allQuestions
+      .map((question) => {
+        const score = Number(question.score);
+        const total = Number(question.total);
+        if (!Number.isFinite(score) || !Number.isFinite(total) || total <= 0)
+          return null;
+        const boundedScore = Math.min(Math.max(score, 0), total);
+        return {
+          ...question,
+          score: boundedScore,
+          total,
+          percent: Math.round((boundedScore / total) * 100),
+        };
+      })
+      .filter(Boolean);
+
+    if (normalizedQuestions.length === 0) {
       return {
-        avgScore: 0,
-        topicData: (currentCourse?.topics || []).map((t) => ({
-          name: t.name,
-          week: t.week,
-          score: 0,
-          count: 0,
-        })),
-        examTrend: [],
-        totalTests: filteredTests.length,
-        totalQuestions: 0,
-        importantCount: 0,
-        difficultCount: 0,
+        ...emptyMetrics,
+        totalQuestions: allQuestions.length,
       };
     }
 
-    const totalPossible = allQuestions.reduce(
-      (a, c) => a + Number(c.total || 0),
-      0,
+    const topicNameById = new Map(topics.map((topic) => [topic.id, topic.name]));
+    const topicStats = new Map(
+      topics.map((topic) => [
+        topic.id,
+        { scoreSum: 0, totalSum: 0, count: 0 },
+      ]),
     );
-    const totalScored = allQuestions.reduce(
-      (a, c) => a + Number(c.score || 0),
-      0,
-    );
-
-    const topicData = (currentCourse?.topics || []).map((t) => {
-      const label = `שבוע ${t.week}: ${t.name}`;
-      const relevant = allQuestions.filter((q) => q.topic === t.id);
-      if (!relevant.length)
-        return { name: label, week: t.week, score: 0, count: 0 };
-      const score = Math.round(
-        (relevant.reduce((a, c) => a + Number(c.score || 0), 0) /
-          relevant.reduce((a, c) => a + Number(c.total || 0), 0)) *
-          100,
-      );
-      return { name: label, week: t.week, score, count: relevant.length };
+    const subTopicStats = new Map();
+    normalizedQuestions.forEach((question) => {
+      if (topicStats.has(question.topic)) {
+        const stat = topicStats.get(question.topic);
+        stat.scoreSum += question.score;
+        stat.totalSum += question.total;
+        stat.count += 1;
+      }
+      const subTopicName = question.subTopic || "ללא תת-נושא";
+      const subKey = `${question.topic}::${subTopicName}`;
+      if (!subTopicStats.has(subKey)) {
+        subTopicStats.set(subKey, {
+          topicName: topicNameById.get(question.topic) || question.topic,
+          subTopic: subTopicName,
+          scoreSum: 0,
+          totalSum: 0,
+          count: 0,
+        });
+      }
+      const subStat = subTopicStats.get(subKey);
+      subStat.scoreSum += question.score;
+      subStat.totalSum += question.total;
+      subStat.count += 1;
     });
 
-    const examTrend = [...filteredTests].reverse().map((test) => {
-      const scored = test.questions.reduce(
-        (a, c) => a + Number(c.score || 0),
-        0,
-      );
-      const possible = test.questions.reduce(
-        (a, c) => a + Number(c.total || 0),
-        0,
-      );
+    const topicData = emptyTopicData.map((topic) => {
+      const stat = topicStats.get(topic.id);
+      if (!stat || stat.count === 0) return topic;
       return {
-        name: `${test.year} ${test.session}`,
-        score: possible ? Math.round((scored / possible) * 100) : 0,
+        ...topic,
+        score: stat.totalSum ? Math.round((stat.scoreSum / stat.totalSum) * 100) : 0,
+        count: stat.count,
       };
     });
 
-    const importantCount = allQuestions.filter((q) => q.isImportant).length;
-    const difficultCount = allQuestions.filter((q) => q.isDifficult).length;
+    const examTrend = [...filteredTests]
+      .map((test) => {
+        const scored = test.questions.reduce((sum, question) => {
+          const value = Number(question.score);
+          return Number.isFinite(value) ? sum + value : sum;
+        }, 0);
+        const possible = test.questions.reduce((sum, question) => {
+          const value = Number(question.total);
+          return Number.isFinite(value) && value > 0 ? sum + value : sum;
+        }, 0);
+        return {
+          year: test.year,
+          semester: test.semester,
+          session: test.session,
+          name: `${test.year} ${test.semester}/${test.session}`,
+          score: possible ? Math.round((scored / possible) * 100) : 0,
+        };
+      })
+      .sort((a, b) => {
+        const yearDelta = (Number(a.year) || 0) - (Number(b.year) || 0);
+        if (yearDelta !== 0) return yearDelta;
+        const semesterDelta =
+          (SEMESTER_ORDER[a.semester] || 99) - (SEMESTER_ORDER[b.semester] || 99);
+        if (semesterDelta !== 0) return semesterDelta;
+        return (SESSION_ORDER[a.session] || 99) - (SESSION_ORDER[b.session] || 99);
+      });
+
+    const scoreBuckets = [
+      { range: "0-59", count: 0 },
+      { range: "60-69", count: 0 },
+      { range: "70-79", count: 0 },
+      { range: "80-89", count: 0 },
+      { range: "90-100", count: 0 },
+    ];
+    normalizedQuestions.forEach((question) => {
+      const score = Math.max(0, Math.min(100, question.percent));
+      if (score < 60) scoreBuckets[0].count += 1;
+      else if (score < 70) scoreBuckets[1].count += 1;
+      else if (score < 80) scoreBuckets[2].count += 1;
+      else if (score < 90) scoreBuckets[3].count += 1;
+      else scoreBuckets[4].count += 1;
+    });
+
+    const subTopicRows = [...subTopicStats.values()].map((stat) => ({
+      topicName: stat.topicName,
+      subTopic: stat.subTopic,
+      count: stat.count,
+      score: stat.totalSum ? Math.round((stat.scoreSum / stat.totalSum) * 100) : 0,
+    }));
+    let weakSubTopics = subTopicRows
+      .filter((stat) => stat.count >= 2)
+      .sort((a, b) => a.score - b.score || b.count - a.count)
+      .slice(0, 5);
+    if (weakSubTopics.length === 0) {
+      weakSubTopics = subTopicRows
+        .sort((a, b) => a.score - b.score || b.count - a.count)
+        .slice(0, 5);
+    }
+
+    const totalPossible = normalizedQuestions.reduce(
+      (sum, question) => sum + question.total,
+      0,
+    );
+    const totalScored = normalizedQuestions.reduce(
+      (sum, question) => sum + question.score,
+      0,
+    );
+    const coveredTopics = topicData.filter((topic) => topic.count > 0);
+    const strongestTopic = [...coveredTopics].sort((a, b) => b.score - a.score)[0] || null;
+    const weakestTopic = [...coveredTopics].sort((a, b) => a.score - b.score)[0] || null;
+    const lastExam = examTrend[examTrend.length - 1];
+    const prevExam = examTrend[examTrend.length - 2];
 
     return {
-      avgScore: totalPossible
-        ? Math.round((totalScored / totalPossible) * 100)
-        : 0,
+      avgScore: totalPossible ? Math.round((totalScored / totalPossible) * 100) : 0,
       topicData,
       examTrend,
       totalTests: filteredTests.length,
-      totalQuestions: allQuestions.length,
-      importantCount,
-      difficultCount,
+      totalQuestions: normalizedQuestions.length,
+      importantCount: normalizedQuestions.filter((q) => q.isImportant).length,
+      difficultCount: normalizedQuestions.filter((q) => q.isDifficult).length,
+      scoreBuckets,
+      passRate: Math.round(
+        (normalizedQuestions.filter((q) => q.percent >= 60).length /
+          normalizedQuestions.length) *
+          100,
+      ),
+      topicCoverage: topics.length
+        ? Math.round((coveredTopics.length / topics.length) * 100)
+        : 0,
+      scoreDelta:
+        lastExam && prevExam ? Math.round(lastExam.score - prevExam.score) : null,
+      strongestTopic,
+      weakestTopic,
+      weakSubTopics,
     };
   }, [allQuestions, filteredTests, currentCourse]);
 
@@ -404,6 +657,29 @@ const App = () => {
     }
   };
 
+  const resetDraftForCourse = (base = {}) => {
+    const draft = defaultTestDraft(currentCourseId, courseTopics, base);
+    setNewTest(draft);
+    return draft;
+  };
+
+  const clearCurrentDraft = () => {
+    localStorage.removeItem(draftKey(currentCourseId));
+    setDraftSavedAt(null);
+    resetDraftForCourse();
+  };
+
+  const fillMissingTotals = (total = 5) => {
+    setNewTest((prev) => ({
+      ...prev,
+      questions: prev.questions.map((question) =>
+        question.total === "" || question.total == null
+          ? { ...question, total }
+          : question,
+      ),
+    }));
+  };
+
   // --- CRUD Handlers ---
   const updateQuestion = (qid, patch) => {
     setNewTest((prev) => ({
@@ -426,6 +702,7 @@ const App = () => {
         letter: nextLetterVal,
         question: `${last.num || "1"}${nextLetterVal}`,
         score: "",
+        isReview: false,
         comments: "",
       };
       return { ...prev, questions: [...prev.questions, clone] };
@@ -445,6 +722,7 @@ const App = () => {
         letter: "א",
         question: `${nextNum}א`,
         score: "",
+        isReview: false,
         comments: "",
       };
       return { ...prev, questions: [...prev.questions, clone] };
@@ -476,13 +754,13 @@ const App = () => {
       ensureBackupDir().then(() => triggerExportJSON(true, next));
       return next;
     });
+    localStorage.removeItem(draftKey(currentCourseId));
+    setDraftSavedAt(null);
     setIsAdding(false);
-    setNewTest({
+    resetDraftForCourse({
       year: newTest.year,
       semester: newTest.semester,
       session: newTest.session,
-      courseId: currentCourseId,
-      questions: [blankQuestion(courseTopics)],
     });
   };
 
@@ -523,6 +801,7 @@ const App = () => {
         letter: nextLetterVal,
         question: `${last.num || "1"}${nextLetterVal}`,
         score: "",
+        isReview: false,
         comments: "",
       };
       return { ...prev, questions: [...prev.questions, clone] };
@@ -540,6 +819,7 @@ const App = () => {
         letter: "א",
         question: `${nextNum}א`,
         score: "",
+        isReview: false,
         comments: "",
       };
       return { ...prev, questions: [...prev.questions, clone] };
@@ -595,6 +875,10 @@ const App = () => {
     if (window.confirm("זה ימחק את כל היסטוריית המבחנים. להמשיך?")) {
       setTests([]);
       localStorage.removeItem(STORAGE_KEY);
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith(DRAFT_KEY_PREFIX))
+        .forEach((key) => localStorage.removeItem(key));
+      clearCurrentDraft();
     }
   };
 
@@ -705,6 +989,7 @@ const App = () => {
           "total",
           "important",
           "difficult",
+          "review",
           "comments",
         ],
         ...tests.flatMap((test) =>
@@ -720,6 +1005,7 @@ const App = () => {
             q.total,
             q.isImportant ? "yes" : "no",
             q.isDifficult ? "yes" : "no",
+            q.isReview ? "yes" : "no",
             (q.comments || "").replace(/\"/g, '\"\"'),
           ]),
         ),
@@ -944,6 +1230,9 @@ const App = () => {
             addQuestionRow={addQuestionRow}
             addNewQuestionRow={addNewQuestionRow}
             handleAddTest={handleAddTest}
+            fillMissingTotals={fillMissingTotals}
+            clearCurrentDraft={clearCurrentDraft}
+            draftSavedAt={draftSavedAt}
             courseTopics={courseTopics}
             topicLabel={topicLabel}
             tests={tests}

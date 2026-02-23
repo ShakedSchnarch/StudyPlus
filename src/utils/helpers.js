@@ -51,6 +51,7 @@ export const blankQuestion = (topics = []) => ({
   total: 5,
   isDifficult: false,
   isImportant: false,
+  isReview: false,
   comments: "",
 });
 
